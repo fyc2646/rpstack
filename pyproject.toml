@@ -12,9 +12,17 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "fyc2646" }]
 dependencies = ["numpy>=1.24"]
+keywords = ["polariton", "plasmon", "graphene", "hBN", "van der Waals", "hyperbolic", "transfer matrix", "nano-optics"]
+classifiers = [
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Physics",
+]
 
 [project.urls]
 Homepage = "https://github.com/fyc2646/rpstack"
+Documentation = "https://github.com/fyc2646/rpstack/tree/main/docs"
+Issues = "https://github.com/fyc2646/rpstack/issues"
 
 [project.optional-dependencies]
 plot = ["matplotlib"]
