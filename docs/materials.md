@@ -13,19 +13,31 @@ A material is a number or a function of wavenumber. There is nothing to register
 | Bulk | What | Source |
 |---|---|---|
 | `hbn` | uniaxial, natural isotope abundance | Caldwell et al., *Nat. Commun.* **5**, 5221 (2014), Table S1 ([arXiv](https://arxiv.org/abs/1404.0494)) |
+| `h10bn`, `h11bn`, `h10b15n`, `h11b15n` | hBN with isotopically pure boron, and with ¹⁵N | [arXiv:2611.13319](https://arxiv.org/abs/2611.13319), Table 1 |
+| `v2o5` | biaxial α-V₂O₅, x = [100], y = [001] | Taboada-Gutiérrez et al., *Nat. Mater.* **19**, 964 (2020), Methods ([arXiv](https://arxiv.org/abs/2501.08705)) |
+| `sic` | silicon carbide, isotropic, 450–5000 cm⁻¹ | Joulain et al., *Surf. Sci. Rep.* **57**, 59 (2005), Eq. 22 ([arXiv](https://arxiv.org/abs/physics/0504068)) |
+| `gold` | Drude metal for the infrared | Olmon et al., *Phys. Rev. B* **86**, 235147 (2012): 8.45 eV, 14 fs |
 | `moo3` | biaxial α-MoO₃, x = [100], y = [001] | Álvarez-Pérez et al., *Adv. Mater.* **32**, 1908176 (2020), Table 1 ([arXiv](https://arxiv.org/abs/1912.06267)) |
 | `sio2` | fused silica, 300–1400 cm⁻¹ | Lorentz fit to Franta et al., *Proc. SPIE* **9890**, 989014 (2016) |
 | `si` | constant 11.7 | |
 
-The `sio2` fit overstates the small loss between the phonon bands.
+The `sio2` fit overstates the small loss between the phonon bands. Phonon frequencies differ by about 2 cm⁻¹ between
+studies. Close to a band edge that changes a polariton wavelength by 10 % or more; the V₂O₅ wavelengths measured in its
+source paper, for example, are met within 3 cm⁻¹.
 
 | 2D | What |
 |---|---|
 | `graphene(EF, gamma, T)` | local conductivity, intraband and interband |
 | `graphene(..., local=False)` | keeps the q dependence: random-phase approximation with number-conserving damping |
 | `graphene(..., B=7)` | Landau levels in a magnetic field (T), with the Hall conductivity |
-| `drude_sheet(n, m, gamma)` | 2D electron gas; `m=(mx, my)` for black phosphorus and similar |
+| `drude_sheet(n, m, gamma)` | 2D electron gas; `m=(mx, my)` for an anisotropic one |
+| `black_phosphorus(n, gamma)` | doped monolayer, x along the armchair direction; masses from Low et al., *PRL* **113**, 106802 (2014) |
+| `exciton(E0, radiative, nonradiative, dephasing, background, t)` | exciton of a monolayer semiconductor; Eq. 1 of Epstein et al., *2D Mater.* **7**, 035031 (2020) |
 | `monolayer(eps, t)` | any 2D material with a known permittivity and thickness |
+
+There are no presets for MoS₂, MoSe₂, WS₂ and WSe₂, because the resonance energy and widths depend on the sample. As an
+example, that paper reports for WS₂ in hBN at 4 K a background of 12 and rates of 2.43 (radiative), 1.99 (nonradiative) and
+0.04 meV (dephasing), with the exciton near 2.09 eV: `exciton(2.09, 2.43, 1.99, 0.04, background=12)`.
 
 `EF` is in eV, `gamma` in cm⁻¹ (5309 / τ in fs), `T` in K, `n` in cm⁻² and `m` in electron masses.
 

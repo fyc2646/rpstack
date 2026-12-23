@@ -1,6 +1,6 @@
 # Examples
 
-Each script is self-contained and draws the figure below it. Run them from a clone, for example
+Each script draws the figure below it. Run them from a clone, for example
 `python examples/graphene_hbn.py`.
 
 ## Graphene on hBN
@@ -30,3 +30,25 @@ A metal 1 nm away screens the plasmon and slows it down. The local model lets it
 wrong. The nonlocal model keeps it above. Code: [`acoustic_plasmon.py`](acoustic_plasmon.py)
 
 ![Acoustic plasmon of graphene near a metal, local and nonlocal](acoustic_plasmon.png)
+
+## Mode finder
+
+`find_modes` follows every branch of the map as a line. The dip in propagation length near 1120 cm⁻¹ is where the branch
+crosses a phonon of SiO₂. Code: [`mode_finder.py`](mode_finder.py)
+
+![Dispersion of graphene on hBN with its modes, and the wavelength and propagation length of the longest branch](mode_finder.png)
+
+## Launched waves
+
+The field a dipole launches from 50 nm above the surface: circular plasmons, hyperbolic wavefronts, and a beam that hardly
+spreads. Code: [`launched_waves.py`](launched_waves.py)
+
+![Real-space waves on graphene, a MoO3 film and a twisted pair](launched_waves.png)
+
+## Near-field spectra
+
+Graphene strengthens the SiO₂ phonon peak in a near-field spectrum and moves it up in frequency. The tip model comes from
+[spheroid-snom](https://github.com/fyc2646/spheroid-snom), which takes the stack as its sample. Code:
+[`snom_spectrum.py`](snom_spectrum.py)
+
+![Near-field spectra of SiO2 with and without graphene](snom_spectrum.png)

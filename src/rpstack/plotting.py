@@ -1,6 +1,8 @@
-"""Maps of Im r_p. Need matplotlib: pip install rpstack[plot]."""
+"""Maps of Im r_p and of launched waves. Need matplotlib: pip install rpstack[plot]."""
 
 import numpy as np
+
+from .fields import dipole_field
 
 
 def plot_dispersion(stack, nu, q, phi=0.0, ax=None, **kwargs):
@@ -20,12 +22,21 @@ def plot_isofrequency(stack, nu, qmax, n=401, ax=None, **kwargs):
     return ax
 
 
-def _map(ax, x, y, values, kwargs):
+def plot_field(stack, nu, size, height, z=0.0, n=401, ax=None, **kwargs):
+    """Re E_z of the waves launched by a dipole; see dipole_field. The color scale is arbitrary."""
+    x, field = dipole_field(stack, nu, size, height, z, n)
+    top = np.percentile(np.abs(field.real), 97)
+    ax = _map(ax, x * 1e-3, x * 1e-3, field.real / top, {"cmap": "RdBu_r", "vmin": -1, "vmax": 1} | kwargs, "Re $E_z$ (arb.)")
+    ax.set(xlabel="x (µm)", ylabel="y (µm)", aspect="equal")
+    return ax
+
+
+def _map(ax, x, y, values, kwargs, label="Im $r_p$"):
     import matplotlib.pyplot as plt
 
     if ax is None:
         ax = plt.subplots(layout="constrained")[1]
     style = {"cmap": "magma", "vmin": 0, "vmax": np.nanpercentile(values, 98), "shading": "nearest",
              "rasterized": True} | kwargs
-    ax.figure.colorbar(ax.pcolormesh(x, y, values, **style), ax=ax, label="Im $r_p$")
+    ax.figure.colorbar(ax.pcolormesh(x, y, values, **style), ax=ax, label=label)
     return ax

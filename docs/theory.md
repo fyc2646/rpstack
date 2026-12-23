@@ -54,6 +54,34 @@ other one and then overflows. The recursion above only contains the decaying one
 
 The Fermi velocity is 10⁶ m/s.
 
+## Modes
+
+A polariton is a pole of $r_p$ at real frequency and complex momentum. `find_modes` integrates $r_p$ around overlapping
+ellipses along the real q axis. The moments of these integrals give every pole inside (Delves and Lyness, *Math. Comput.*
+**21**, 543 (1967)), and Newton iteration refines them. Following each pole in small frequency steps joins them into branches.
+
+- The field falls as $e^{-|\mathrm{Im} q| x}$, so `propagation_length` is $1/|\mathrm{Im} q|$. Papers that use intensity quote
+  half of it.
+- Backward waves, such as the lower band of hBN, have $\mathrm{Im} q < 0$ and a negative group velocity.
+- The search covers $|\mathrm{Im} q| < 0.35 \mathrm{Re} q$. Modes buried too deep to show in $r_p$ are left out.
+- At complex q, the outgoing waves in the half spaces are continued from the real axis.
+
+## Launched waves
+
+For a vertical dipole at height $h$, the field reflected by the stack at height $z$ is
+
+$$E_z(\mathbf r) \propto \int d^2q \frac{i q^2}{k_z} r_p(\mathbf q) e^{i \mathbf q \cdot \mathbf r + i k_z (h + z)}$$
+
+`dipole_field` sums this on a grid of momenta. The spike of $1/k_z$ at the light line is split off as an image dipole, which
+has a closed form, and the momenta around it use a finer grid. The error is about 10⁻⁵ of the largest field. The dipole's own
+direct field is not included, and a real tip is not a point dipole: use
+[spheroid-snom](https://github.com/fyc2646/spheroid-snom) for quantitative near-field spectra.
+
+## Quasi-static limit
+
+`rp(..., retarded=False)` is the limit $q \gg k_0$, where only the electric potential matters. Tip models use it. The
+difference from the full result falls as $(k_0/q)^2$.
+
 ## What it leaves out
 
 - Layers are flat, laterally uniform and local. One principal axis of each layer must be normal to the surface, so tilted

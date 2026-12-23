@@ -75,14 +75,45 @@ class Stack:
             if isinstance(s, Layer) and not np.isfinite(s.d):
                 raise ValueError("only the substrate can be infinitely thick")
 
-    def rp(self, nu, q, phi=0.0):
+    def rp(self, nu, q, phi=0.0, retarded=True):
         """p-polarized reflection coefficient r_pp at wavenumber nu (cm^-1), in-plane momentum q
         (1/nm) and direction phi (degrees from the lab x axis).
 
         Arguments broadcast: rp(nu[:, None], q) is a dispersion map. The sign is that of the
         magnetic field: r_p -> +1 for a perfect conductor, and Im r_p > 0 at polaritons.
+        A complex q gives the analytic continuation from the real axis, where r_p has its poles.
+        retarded=False gives the quasi-static limit, q much larger than k0, used by near-field tip models.
         """
+        if not retarded:
+            return self._static_rp(nu, q, phi)
         return -self._reflect(nu, q, phi)[0][0, 0][()]
+
+    def _static_rp(self, nu, q, phi):
+        """r_p for c -> infinity. Only the potential matters: Y is D_z over q times the potential, and p and s
+        waves decouple, so each medium enters through its permittivities along q and z."""
+        nu, q, phi = np.asarray(nu, float), np.asarray(q), np.asarray(phi, float)
+
+        def medium(layer):
+            ex, ey, ez = _principal(layer.eps, nu)
+            along = _rotated(ex, ey, phi - layer.twist)[0, 0]
+            beta = np.sqrt(along / ez)  # fields fall as exp(-beta q z), Re(beta) >= 0
+            return ez * beta, beta
+
+        Y = medium(self.substrate)[0]
+        for s in reversed(self.layers):
+            if isinstance(s, Sheet):
+                sigma = s.sigma(nu, q) if callable(s.sigma) else s.sigma
+                xx, yy = sigma[:2] if isinstance(sigma, tuple) else (sigma, sigma)
+                Y = Y + 1j * q * Z0 * _rotated(xx, yy, phi - s.twist)[0, 0] / (2 * np.pi * nu * 1e-7)
+            else:
+                Yj, beta = medium(s)
+                t = q * beta * s.d
+                sign = np.where(t.real < 0, -1, 1)  # a film does not depend on the sign of beta
+                Yj = sign * Yj
+                x = (Yj - Y) / (Yj + Y) * np.exp(-2 * sign * t)
+                Y = Yj * (1 - x) / (1 + x)
+        top = _principal(self.superstrate, nu)[0]
+        return np.broadcast_to((Y - top) / (Y + top), np.broadcast_shapes(nu.shape, q.shape, phi.shape))[()]
 
     def coefficients(self, nu, q, phi=0.0):
         """(r_pp, r_ps, r_sp, r_ss); r_ps is p-polarized output for s-polarized input.
@@ -96,21 +127,37 @@ class Stack:
 
     def _reflect(self, nu, q, phi):
         """Reflection matrix of the tangential electric field, and cos(incidence angle)."""
-        nu, q, phi = (np.asarray(v, float) for v in (nu, q, phi))
+        Y0, Y, cosine = self._admittances(nu, q, phi)
+        return _mul(_inv(Y0 + Y), Y0 - Y), cosine
+
+    def _inverse_rp(self, nu, q, phi):
+        """1 / r_pp, which stays finite at a pole of r_pp."""
+        Y0, Y, _ = self._admittances(nu, q, phi)
+        (a, b), (c, d) = Y0 + Y
+        B = Y0 - Y
+        return (a * d - b * c) / (b * B[1, 0] - d * B[0, 0])
+
+    def _admittances(self, nu, q, phi):
+        """Admittance matrices above and below the top surface, and cos(incidence angle)."""
+        nu, q, phi = np.asarray(nu, float), np.asarray(q), np.asarray(phi, float)
+        real_q = not np.iscomplexobj(q)
         if np.any(nu <= 0):
             raise ValueError("wavenumbers must be positive")
         # Matrices carry two leading axes, so every one needs the full number of grid axes.
         ndim = np.broadcast(nu, q, phi).ndim
         phi = phi.reshape((1,) * (ndim - phi.ndim) + phi.shape)
         k0 = 2 * np.pi * nu * 1e-7  # 1/nm
-        kappa2 = (q / k0) ** 2
-        kappa2 = kappa2.reshape((1,) * (ndim - kappa2.ndim) + kappa2.shape)
-        Y = _modes(self.substrate, nu, kappa2, phi)[0]
+        kappa = q / k0
+        kappa = kappa.reshape((1,) * (ndim - kappa.ndim) + kappa.shape)
+        kappa2, on_axis = kappa**2, None if real_q else kappa.real**2
+        Y = _modes(self.substrate, nu, kappa2, phi, on_axis)[0]
         for s in reversed(self.layers):
             if isinstance(s, Sheet):
                 sigma = s.sigma(nu, q) if callable(s.sigma) else s.sigma
                 xx, yy, *hall = sigma if isinstance(sigma, tuple) else (sigma, sigma)
-                Y = Y + Z0 * _rotated(_passive(xx, "Re(sigma)", 1), _passive(yy, "Re(sigma)", 1), phi - s.twist, *hall)
+                if real_q:
+                    xx, yy = _passive(xx, "Re(sigma)", 1), _passive(yy, "Re(sigma)", 1)
+                Y = Y + Z0 * _rotated(xx, yy, phi - s.twist, *hall)
             else:
                 Yj, K, k1, k2 = _modes(s, nu, kappa2, phi)
                 X = _propagator(K, k1, k2, k0 * s.d)
@@ -119,9 +166,9 @@ class Stack:
         top = _principal(self.superstrate, nu)
         if not (top[0] is top[1] is top[2]):
             raise ValueError("the superstrate must be isotropic")
-        kz = _root(top[0] - kappa2)
+        kz = _root(top[0] - kappa2) if real_q else _outgoing(top[0] - kappa2, top[0] - on_axis)
         Y0 = _mat(top[0] / kz, 0, 0, kz)
-        return _mul(_inv(Y0 + Y), Y0 - Y), kz / np.sqrt(top[0])
+        return Y0, Y, kz / np.sqrt(top[0])
 
 
 # ---------------------------------------------------------------- material tensors
@@ -153,17 +200,32 @@ def _rotated(xx, yy, angle_deg, xy=0.0):
     return _mat(xx * c**2 + yy * s**2, off + xy, off - xy, xx * s**2 + yy * c**2)
 
 
-def _modes(layer, nu, kappa2, phi):
-    """Admittance Y, wave matrix K and its eigenvalues k1, k2 (Im k1 >= Im k2 >= 0)."""
+def _modes(layer, nu, kappa2, phi, on_axis=None):
+    """Admittance Y, wave matrix K and its eigenvalues k1, k2 (Im k1 >= Im k2 >= 0).
+
+    Y of a film does not depend on the signs of k1 and k2, but that of a half space does. For a half space
+    at complex q, pass on_axis = Re(kappa)^2 to continue the outgoing waves from the real axis.
+    """
     ex, ey, ez = _principal(layer.eps, nu)
     (a, b), (_, c) = _rotated(ex, ey, phi - layer.twist)
-    p = 1 - kappa2 / ez
-    M = _mat(p * a, p * b, b, c - kappa2)
-    mean, half = (M[0, 0] + M[1, 1]) / 2, (M[0, 0] - M[1, 1]) / 2
-    split = np.sqrt(half**2 + M[0, 1] * M[1, 0])
-    k1, k2 = _root(mean + split), _root(mean - split)
-    swap = k1.imag < k2.imag
-    k1, k2 = np.where(swap, k2, k1), np.where(swap, k1, k2)
+
+    def squares(kappa2):
+        p = 1 - kappa2 / ez
+        M = _mat(p * a, p * b, b, c - kappa2)
+        mean, half = (M[0, 0] + M[1, 1]) / 2, (M[0, 0] - M[1, 1]) / 2
+        split = np.sqrt(half**2 + M[0, 1] * M[1, 0])
+        return p, M, mean + split, mean - split
+
+    p, M, s1, s2 = squares(kappa2)
+    if on_axis is None:
+        k1, k2 = _root(s1), _root(s2)
+        swap = k1.imag < k2.imag
+        k1, k2 = np.where(swap, k2, k1), np.where(swap, k1, k2)
+    else:
+        _, _, r1, r2 = squares(on_axis)
+        swap = np.abs(s1 - r1) + np.abs(s2 - r2) > np.abs(s1 - r2) + np.abs(s2 - r1)
+        r1, r2 = np.where(swap, r2, r1), np.where(swap, r1, r2)
+        k1, k2 = _outgoing(s1, r1), _outgoing(s2, r2)
     K = (M + k1 * k2 * _eye(M)) / (k1 + k2)  # square root of a 2x2 matrix
     return np.stack([K[0] / p, K[1]]), K, k1, k2
 
@@ -180,6 +242,12 @@ def _propagator(K, k1, k2, d):
 def _root(z):
     k = np.sqrt(z)
     return np.where(k.imag < 0, -k, k)
+
+
+def _outgoing(z, z_on_axis):
+    """Square root of z on the branch that continues _root(z_on_axis)."""
+    k = np.sqrt(z)
+    return np.where((k * np.conj(_root(z_on_axis))).real < 0, -k, k)
 
 
 def _mat(a, b, c, d):

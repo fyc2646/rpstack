@@ -13,6 +13,38 @@ exact limit.
 | Numerically diagonalized Dirac Hamiltonian | graphene at 12 T, σ_xx and σ_xy | 1×10⁻⁴ relative (tolerance) |
 | Quantum Hall plateaus, 2e²/h × (1, 3, 5) | static σ_xy | 1×10⁻⁵ relative (tolerance) |
 
+Mode finder:
+
+| Reference | What it covers | Agreement |
+|---|---|---|
+| Phase winding of the Berreman determinant | number of modes in hBN, graphene/hBN, twisted α-MoO₃ and Hall stacks | equal at all 25 test points |
+| Surface plasmon of a metal, slab waveguide modes, Drude graphene | exact dispersion relations with retardation | 1×10⁻⁹ relative (tolerance) |
+| Rational fit to r_p at real momenta only | nonlocal graphene, magnetic field, backward waves, biaxial substrate | 1×10⁻⁶ relative (tolerance) |
+
+A longer run on 1787 random stacks found every mode the determinant counts except three, which leave no trace in r_p (relative
+residue below 2×10⁻⁵).
+
+Launched waves:
+
+| Reference | What it covers | Agreement |
+|---|---|---|
+| Image dipole over a perfect conductor | exact, with retardation | 1×10⁻⁶ of the peak (tolerance) |
+| Direct Hankel and polar integration | graphene, hBN, α-MoO₃, twisted and Hall stacks | 5×10⁻⁵ of the peak (tolerance) |
+| Mode finder | wavelength and decay of the launched wave | 0.2 % and 1 % (tolerance) |
+
+Materials: each preset has its absorption peaks and zero crossings at the TO and LO wavenumbers printed in its source.
+Polariton wavelengths measured by s-SNOM in two of the papers compare as follows, on 300 nm SiO₂ on Si:
+
+| Sample | Measured | Calculated | Frequency shift that closes the gap |
+|---|---|---|---|
+| h¹⁰B¹⁵N, 51 nm, 1446 cm⁻¹ | 1580 nm | 1467 nm | −5 cm⁻¹ |
+| h¹¹B¹⁵N, 57 nm, 1406 cm⁻¹ | 1460 nm | 1634 nm | +7 cm⁻¹ |
+| V₂O₅, 105 nm, 1026 cm⁻¹, [100] | 915 nm | 963 nm | −0.5 cm⁻¹ |
+| V₂O₅, 105 nm, 1026 cm⁻¹, [001] | 800 nm | 1007 nm | −3 cm⁻¹ |
+
+The calculation puts the longer V₂O₅ wavelength along [001], the measurement along [100]. The two directions differ by less
+than the effect of a 3 cm⁻¹ shift.
+
 "Tolerance" marks the limit set in the test; the actual difference is smaller. Other tests cover energy conservation, Fresnel
 and Brewster limits, rotation of the whole stack, field reversal, and finite results at very large q.
 

@@ -9,7 +9,7 @@ from scipy.signal import find_peaks
 from rpstack import (Layer, Sheet, Stack, drude, drude_sheet, graphene, hbn, monolayer, moo3, phonon,
                      plot_dispersion, plot_isofrequency, sio2, tabulated)
 from rpstack.core import Z0
-from rpstack.materials import HBAR_VF, SIGMA0, _dirac_response
+from rpstack.materials import HBAR_VF, SIGMA0, _dirac_response, _static_response
 
 rng = np.random.default_rng(0)
 
@@ -126,6 +126,32 @@ def test_hbn_modes_match_quasistatic_dispersion():
         assert np.allclose(peaks, modes, rtol=5e-3)
 
 
+def test_quasistatic_limit():
+    """retarded=False is the limit of the full solution for large q / k0, with an error of order (k0 / q)^2, and
+    matches the closed form of a graphene-covered film."""
+    stack = Stack([graphene(0.4), Layer(moo3, 4, 20), Sheet((1e-5 + 1e-4j, 2e-5 + 3e-5j, 4e-5), 50), Layer(hbn, 3)],
+                  Layer(moo3, np.inf, 70), superstrate=1.7)
+    nu, phi = np.array([[300.0], [900.0], [1450.0]]), 33.0
+    q = np.array([0.5, 1.0, 2.0])
+    error = np.abs(stack.rp(nu, q, phi) - stack.rp(nu, q, phi, retarded=False))
+    assert error.max() < 2e-2 and np.all(error[:, 2] < 0.35 * error[:, 1])
+    nu, q, es = 1000.0, np.array([0.03, 0.1]), 2.1
+    ex, ez = hbn(nu)
+    e, beta = np.sqrt(ex * ez), np.sqrt(ex / ez)
+    if (ez * beta / e).real < 0:
+        e = -e
+    sheet = 1j * q * Z0 * graphene(0.4).sigma(nu, 0) / (2 * np.pi * nu * 1e-7)
+    film = e * (es + e * np.tanh(q * beta * 20)) / (e + es * np.tanh(q * beta * 20))
+    expected = 1 - 2 / (1 + sheet + film)
+    assert np.allclose(Stack([graphene(0.4), Layer(hbn, 20)], es).rp(nu, q, retarded=False), expected, rtol=1e-12)
+    # Broadcasting, zero momentum, and analytic in q
+    assert Stack([Layer(hbn, 20)], es).rp(nu, 0.0, retarded=False) == pytest.approx((es - 1) / (es + 1), rel=1e-12)
+    assert stack.rp(nu, q[:, None], np.arange(3.0), retarded=False).shape == (2, 3)
+    f, z, h = (lambda k: stack.rp(1450.0, k, phi, retarded=False)), np.array([0.05, 0.2]) * np.exp(-0.3j), 1e-6
+    assert np.allclose(f(z + h) - f(z - h), (f(z + 1j * h) - f(z - 1j * h)) / 1j, rtol=1e-5)
+    assert np.isfinite(stack.rp(1450.0, np.array([1e-4, 5.0, 1e4]) * np.exp(-0.3j), retarded=False)).all()
+
+
 def test_large_q_thick_layers_and_light_line_are_finite():
     nu = np.linspace(500, 1700, 50)[:, None]
     q = np.concatenate([[0], np.geomspace(1e-6, 1e3, 200)])
@@ -193,9 +219,9 @@ def test_static_dirac_response():
     """Static screening is flat, -2 mu/pi, up to 2 k_F and then continuous with z -> i0."""
     mu = 0.4
     for k in (0.1, 0.5, 0.79):
-        assert _dirac_response(0j, k, mu).real == pytest.approx(-2 * mu / np.pi, rel=1e-12)
+        assert _static_response(k, mu) == pytest.approx(-2 * mu / np.pi, rel=1e-12)
     for k in (0.5, 0.9, 2.0):
-        assert _dirac_response(0j, k, mu).real == pytest.approx(_dirac_response(1e-8j, k, mu), rel=1e-6)
+        assert _static_response(k, mu) == pytest.approx(_dirac_response(1e-8j, k, mu), rel=1e-6)
 
 
 def test_graphene_thermal_average():

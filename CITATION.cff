@@ -4,7 +4,7 @@ title: "rpstack: reflection coefficients of anisotropic layers and 2D materials"
 type: software
 authors:
   - alias: fyc2646
-version: 0.2.0
+version: 0.3.0
 date-released: 2026-12-22
 license: MIT
 repository-code: https://github.com/fyc2646/rpstack

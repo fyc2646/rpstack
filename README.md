@@ -35,7 +35,10 @@ in-plane momentum. Peaks of Im r<sub>p</sub> are the polaritons of the stack: pl
 polaritons in hBN and α-MoO₃, and their hybrids.
 
 - **Anisotropic films.** Isotropic, uniaxial and biaxial layers, each with its own twist angle, with p–s coupling.
-- **2D materials.** Local, nonlocal and Landau-level graphene, anisotropic electron gases, or your own conductivity.
+- **2D materials.** Local, nonlocal and Landau-level graphene, excitons, anisotropic electron gases, or your own
+  conductivity.
+- **Mode finder.** Wavelength, propagation length, quality factor and group velocity of every polariton branch.
+- **Real-space waves.** The field a tip-like dipole launches, from circular plasmons to canalized beams.
 - **Exact and stable.** Full retardation, and no overflow at large momentum or in thick films.
 - **Fast.** A 900 × 700 dispersion map takes about 0.2 s on a laptop. NumPy is the only dependency.
 - **Checked.** Agrees with an independent code to 10⁻¹¹, and with [other references](docs/verification.md).
@@ -74,6 +77,23 @@ pair = Stack([Layer(moo3, 100), Layer(moo3, 100, twist=65)], substrate=sio2)
 plot_isofrequency(pair, nu=910, qmax=0.04)
 ```
 
+The branches themselves, from the poles of r<sub>p</sub> at complex momentum:
+
+```python
+from rpstack import find_modes
+
+for mode in find_modes(stack, nu, q=(2e-3, 0.12)):
+    mode.nu, mode.wavelength, mode.propagation_length, mode.group_velocity    # cm^-1, nm, nm, units of c
+```
+
+The waves launched by a dipole 50 nm above the twisted pair, on an 8 µm square:
+
+```python
+from rpstack import plot_field
+
+plot_field(pair, nu=910, size=8000, height=50)
+```
+
 A new material is a number or a function of wavenumber, with a tuple for an anisotropic one:
 
 ```python
@@ -85,12 +105,16 @@ stack = Stack([Layer(my_crystal, 50)], substrate=11.7)
 
 ## Examples
 
-Four short scripts, with their figures, are in the [gallery](examples/README.md):
+Short scripts, with their figures, are in the [gallery](examples/README.md):
 
 - **Graphene on hBN:** plasmons hybridize with hyperbolic phonon polaritons.
 - **Twisted α-MoO₃:** open contours flatten, then close, as one film is rotated.
 - **Magnetic field:** Landau-level transitions couple to the phonon polaritons of hBN.
 - **Acoustic plasmon:** why graphene near a metal needs the nonlocal model.
+- **Mode finder:** the branches of graphene on hBN, with their wavelength and propagation length.
+- **Launched waves:** circular, hyperbolic and canalized wavefronts.
+- **Near-field spectra:** graphene on SiO₂ seen by a realistic tip, with
+  [spheroid-snom](https://github.com/fyc2646/spheroid-snom).
 
 ## Documentation
 
@@ -102,7 +126,8 @@ Four short scripts, with their figures, are in the [gallery](examples/README.md)
 
 - [NearFieldOptics](https://github.com/asmcleod/NearFieldOptics) and [snompy](https://pypi.org/project/snompy/): near-field
   microscopy signals, with reflection coefficients of layered samples.
-- [spheroid-snom](https://github.com/fyc2646/spheroid-snom): near-field spectra with a spheroidal tip.
+- [spheroid-snom](https://github.com/fyc2646/spheroid-snom): near-field spectra with a spheroidal tip. It accepts an
+  `rpstack` stack as its sample.
 - [pyGTM](https://github.com/pyMatJ/pyGTM): 4×4 transfer matrices for arbitrary permittivity tensors, including tilted axes.
 - [PyMoosh](https://github.com/AnMoreau/PyMoosh): multilayer optics, guided modes and optimization.
 
