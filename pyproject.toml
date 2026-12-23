@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rpstack"
+version = "0.2.0"
+description = "Reflection coefficient r_p(omega, q) of stacks of anisotropic layers and 2D materials, for polariton dispersion maps"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "fyc2646" }]
+dependencies = ["numpy>=1.24"]
+
+[project.urls]
+Homepage = "https://github.com/fyc2646/rpstack"
+
+[project.optional-dependencies]
+plot = ["matplotlib"]
+test = ["pytest", "matplotlib", "scipy"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rpstack"]
