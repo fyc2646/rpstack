@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/fyc2646/rpstack/actions/workflows/tests.yml"><img src="https://github.com/fyc2646/rpstack/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
-  <a href="https://github.com/fyc2646/rpstack/releases"><img src="https://img.shields.io/github/v/release/fyc2646/rpstack?color=f0603f" alt="release"></a>
+  <a href="https://github.com/fyc2646/rpstack/releases"><img src="https://img.shields.io/github/v/release/fyc2646/rpstack?label=release&color=f0603f" alt="release"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-3776ab" alt="Python 3.10+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-97ca00" alt="MIT license"></a>
 </p>
