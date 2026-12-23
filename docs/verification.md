@@ -26,7 +26,7 @@ Mode finder:
 | Surface plasmon of a metal, slab waveguide modes, Drude graphene | exact dispersion relations with retardation | 1×10⁻⁹ relative (tolerance) |
 | Rational fit to r_p at real momenta only | nonlocal graphene, magnetic field, backward waves, biaxial substrate | 1×10⁻⁶ relative (tolerance) |
 
-A longer run on 1787 random stacks found every mode the determinant counts except three, which leave no trace in r_p (relative
+A longer run on 4231 random stacks found every mode the determinant counts except seven, which leave no trace in r_p (relative
 residue below 2×10⁻⁵).
 
 Launched waves:
