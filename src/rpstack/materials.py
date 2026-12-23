@@ -22,6 +22,8 @@ A bulk material is any callable of nu (cm^-1). The presets are
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 
 from .core import Z0, Sheet
@@ -29,6 +31,7 @@ from .core import Z0, Sheet
 SIGMA0 = 6.085337e-5  # e^2 / (4 hbar), S
 EV = 8065.544  # cm^-1 per eV
 KB = 8.617333e-5  # eV/K
+GAMMA1 = 0.381  # eV, interlayer hopping of bilayer graphene
 HBAR_VF = 0.6582120  # eV nm, for v_F = 1e6 m/s
 
 
@@ -128,23 +131,29 @@ def monolayer(eps, t, twist=0.0):
     return Sheet(sigma, twist)
 
 
-def drude_sheet(n, m, gamma, twist=0.0):
+def drude_sheet(n, m, gamma, twist=0.0, B=0.0):
     """2D electron gas: density n (cm^-2), effective mass m (electron masses), scattering rate
-    gamma (cm^-1). Pass m = (mx, my) for an anisotropic one such as black phosphorus."""
+    gamma (cm^-1). Pass m = (mx, my) for an anisotropic one such as black phosphorus. B is a magnetic field normal to
+    the sheet (tesla, positive into the stack), which adds cyclotron motion and a Hall part for electrons."""
     mx, my = m if isinstance(m, tuple) else (m, m)
 
     def sigma(nu, q):
-        s = 1j * n * 1.4959987e-15 / (nu + 1j * gamma)  # e^2 / (2 pi c m_e), per cm^2 and cm^-1
-        return s / mx, s / my
+        weight, a = n * 1.4959987e-15, gamma - 1j * nu  # e^2 / (2 pi c m_e), per cm^2 and cm^-1
+        if not B:
+            return weight / (mx * a), weight / (my * a)
+        wc = 0.9337287 * B / np.sqrt(mx * my)  # cyclotron wavenumber, e B / (2 pi c m)
+        s = weight / (a**2 + wc**2)
+        return s * a / mx, s * a / my, -s * wc / np.sqrt(mx * my)
     return Sheet(sigma, twist)
 
 
-def black_phosphorus(n, gamma, holes=False, twist=0.0):
+def black_phosphorus(n, gamma, holes=False, twist=0.0, B=0.0):
     """Doped monolayer black phosphorus: density n (cm^-2), scattering rate gamma (cm^-1); x is the light, armchair
     direction. Drude response with the masses of T. Low et al., Phys. Rev. Lett. 113, 106802 (2014): 0.15 along x
-    and 0.7 (electrons) or 1.0 (holes) along y. Interband absorption is not included.
+    and 0.7 (electrons) or 1.0 (holes) along y. Interband absorption is not included. B as in drude_sheet, with the
+    opposite sign for holes.
     """
-    return drude_sheet(n, (0.15, 1.0 if holes else 0.7), gamma, twist)
+    return drude_sheet(n, (0.15, 1.0 if holes else 0.7), gamma, twist, -B if holes else B)
 
 
 def exciton(E0, radiative, nonradiative, dephasing=0.0, background=1.0, t=0.62):
@@ -161,6 +170,76 @@ def exciton(E0, radiative, nonradiative, dephasing=0.0, background=1.0, t=0.62):
     return Sheet(sigma)
 
 
+def bilayer_graphene(EF, bias=0.0, gamma=20.0, T=300.0):
+    """Bernal-stacked bilayer graphene: Fermi energy EF (eV, from the middle of the gap), scattering rate gamma
+    (cm^-1) and temperature T (K, at least 2).
+
+    bias is the potential difference U between the layers (eV). It opens a gap U g1 / sqrt(U^2 + g1^2), where
+    g1 = 0.381 eV is the interlayer hopping measured by A. B. Kuzmenko et al., Phys. Rev. B 80, 165406 (2009).
+    The q = 0 Kubo conductivity of the four-band model, both layers together as one sheet. Trigonal warping, the
+    electron-hole asymmetry and the coupling to the 0.2 eV phonon are left out. v_F = 1e6 m/s.
+    """
+    if gamma <= 0 or T < 0:
+        raise ValueError("bilayer graphene needs gamma > 0 and T >= 0")
+    return Sheet(lambda nu, q: _bilayer_conductivity(nu, EF, bias, gamma, KB * max(T, 2.0)))
+
+
+def _bilayer_bands(p, U):
+    """Energies and squared velocities |<m| dH/dp |n>|^2, averaged over directions, at hbar v k = p (eV)."""
+    H = np.zeros((len(p), 4, 4))  # basis A1, B1, A2, B2, with B1 above A2
+    H[:, [0, 1], [0, 1]], H[:, [2, 3], [2, 3]] = U / 2, -U / 2
+    H[:, 1, 2] = H[:, 2, 1] = GAMMA1
+    H[:, [0, 1, 2, 3], [1, 0, 3, 2]] = p[:, None]
+    E, W = np.linalg.eigh(H)
+    Vx, Vy = np.zeros((2, 4, 4), complex)
+    Vx[[0, 1, 2, 3], [1, 0, 3, 2]] = 1
+    Vy[[0, 2], [1, 3]], Vy[[1, 3], [0, 2]] = -1j, 1j
+    return E, np.mean([np.abs(np.swapaxes(W, 1, 2) @ V @ W) ** 2 for V in (Vx, Vy)], axis=0)
+
+
+def _bilayer_conductivity(nu, EF, U, gamma, kT):
+    """sigma = i (e^2 / hbar) g sum_k [ sum_mn (f_m - f_n) |V_mn|^2 / (D (z - D)) - sum_m f'(E_m) |V_mm|^2 / z ],
+    with D = E_n - E_m and g = 4 for spin and valley."""
+    unique, back = np.unique(nu, return_inverse=True)
+    z = (unique + 1j * gamma) / EV
+    # Beyond this energy the layers count as decoupled, and their transitions add up to a logarithm.
+    top = 4 * (abs(EF) + 25 * kT + z.real.max() + GAMMA1 + abs(U))
+    p = top * np.linspace(0, 1, 2001) ** 2
+    E = _bilayer_bands(p, U)[0] - EF
+    for m, i in np.argwhere(np.diff(np.sign(E.T)) != 0):  # resolve the Fermi edge
+        speed = max(abs(E[i + 1, m] - E[i, m]) / (p[i + 1] - p[i]), 0.02)
+        p = np.append(p, (p[i] + p[i + 1]) / 2 + 30 * kT / speed * np.linspace(-1, 1, 301))
+    p = np.unique(p[(p >= 0) & (p <= top)])
+
+    E, speed2 = _bilayer_bands(p, U)
+    f = 0.5 - 0.5 * np.tanh((E - EF) / (2 * kT))
+    step = np.diff(p)
+    mean = lambda y: (y[1:] + y[:-1]) / 2 * step
+    total = sum(np.sum(mean(p * speed2[:, m, m] * f[:, m] * (1 - f[:, m]) / kT)) for m in range(4)) / z
+    for m in range(4):
+        for n in range(m + 1, 4):
+            D = E[:, n] - E[:, m]
+            weight = mean(p * speed2[:, m, n] * (f[:, m] - f[:, n]) / np.maximum(D, 1e-9))
+            keep = np.flatnonzero(np.abs(weight) > 1e-14)
+            for part in np.array_split(keep, len(keep) * len(z) // 2_000_000 + 1):
+                total = total + _segment_poles(z[:, None], D[part], D[part + 1]) @ weight[part]
+    tail = 2j / np.pi * np.log((2 * top - z) / (2 * top + z))
+    return (SIGMA0 * (8j / np.pi * total + tail))[back].reshape(np.shape(nu))[()]
+
+
+def _segment_poles(z, a, b):
+    """Average of 1/(z - D) + 1/(z + D) over D from a to b, exact however sharp the resonance."""
+    width, middle = b - a, (a + b) / 2
+    narrow = np.abs(width) < 1e-4 * np.abs(z - middle)
+    span = np.where(narrow, 1, width)
+    exact = (np.log((z - a) / (z - b)) + np.log((z + b) / (z + a))) / span
+    return np.where(narrow, 1 / (z - middle) + 1 / (z + middle), exact)
+
+
+def _fermi(E, EF, kT):
+    return np.heaviside(EF - E, 0.5) if kT == 0 else 0.5 - 0.5 * np.tanh((E - EF) / (2 * kT))
+
+
 def graphene(EF, gamma=20.0, T=300.0, local=True, B=0.0):
     """Graphene with Fermi energy EF (eV), scattering rate gamma (cm^-1) and temperature T (K).
 
@@ -168,17 +247,19 @@ def graphene(EF, gamma=20.0, T=300.0, local=True, B=0.0):
     keeps the q dependence (random-phase approximation with Mermin's number-conserving damping),
     needed once q approaches omega/v_F; its thermal average is good to about 1 %. v_F = 1e6 m/s.
 
-    B is a magnetic field normal to the sheet (tesla, positive into the stack). It gives the q = 0
-    conductivity of the Landau levels, all with the same width gamma, including the Hall part.
-    EF is then the chemical potential. r_p does not depend on the sign of B; r_ps and r_sp do.
+    B is a magnetic field normal to the sheet (tesla, positive into the stack). It gives the conductivity of the
+    Landau levels, all with the same width gamma, including the Hall part. EF is then the chemical potential.
+    r_p does not depend on the sign of B; r_ps and r_sp do. With local=False the response along q keeps its q
+    dependence, which adds Bernstein modes; the Hall and transverse parts, which barely affect r_p, stay at q = 0.
     """
     if gamma <= 0 or T < 0:
         raise ValueError("graphene needs gamma > 0 and T >= 0")
-    if B and not local:
-        raise ValueError("the magnetic-field conductivity is local; use local=True with B")
     kT = KB * T
     if B:
-        return Sheet(lambda nu, q: _landau_conductivity(nu, EF, gamma, kT, B))
+        if local:
+            return Sheet(lambda nu, q: _landau_conductivity(nu, EF, gamma, kT, B))
+        return Sheet(lambda nu, q: (_landau_nonlocal(nu, q, EF, gamma, kT, B),
+                                    *_landau_conductivity(nu, EF, gamma, kT, B)[1:]))
 
     # Finite T averages the T = 0 result over Fermi energies with weight -df/dE
     # (P. F. Maldague, Surf. Sci. 73, 296 (1978)).
@@ -196,21 +277,112 @@ def graphene(EF, gamma=20.0, T=300.0, local=True, B=0.0):
             inter = sum(p * (hi - lo) for p, lo, hi in zip(share, steps, steps[1:]))
         return (SIGMA0 / np.pi * (4j * weight / z + 1j * inter))[back].reshape(np.shape(nu))[()]
 
-    u, w = np.polynomial.legendre.leggauss(48) if T > 0 else (np.zeros(1), np.full(1, 2.0))
-    levels = list(zip(np.abs(EF + 2 * kT * np.arctanh(u)), w / 2))
+    levels = _thermal_levels(EF, kT)
 
     def nonlocal_sigma(nu, q):
         z = (nu + 1j * gamma) / EV
-        # Below this q the result equals the local one to 1e-6 and round-off would take over.
-        hvq, least = q * HBAR_VF, 1e-3 * np.abs(z)
-        hvq = np.where(np.abs(hvq) < least, least, np.where(np.real(hvq) < 0, -hvq, hvq))
+        hvq = _regular(q, z)
         chi = sum(p * _dirac_response(z, hvq, mu) for mu, p in levels)
-        static = sum(p * _static_response(hvq, mu) for mu, p in levels)
-        g = 1j * gamma / nu
-        chi = (1 + g) * chi / (1 + g * chi / static)
-        return SIGMA0 * 4j * nu / EV * chi / hvq**2
+        return _mermin(nu, hvq, gamma, chi, sum(p * _static_response(hvq, mu) for mu, p in levels))
 
     return Sheet(local_sigma if local else nonlocal_sigma)
+
+
+def _thermal_levels(EF, kT):
+    """Fermi energies and weights that turn T = 0 results into a thermal average."""
+    u, w = np.polynomial.legendre.leggauss(48) if kT > 0 else (np.zeros(1), np.full(1, 2.0))
+    return list(zip(np.abs(EF + 2 * kT * np.arctanh(u)), w / 2))
+
+
+def _regular(q, z):
+    """hbar v q, kept above the value where the result equals the local one to 1e-6 and round-off takes over."""
+    hvq, least = q * HBAR_VF, 1e-3 * np.abs(z)
+    return np.where(np.abs(hvq) < least, least, np.where(np.real(hvq) < 0, -hvq, hvq))
+
+
+def _mermin(nu, hvq, gamma, chi, static):
+    """Conductivity from the density response, with damping that conserves the local number of electrons."""
+    g = 1j * gamma / nu
+    chi = (1 + g) * chi / (1 + g * chi / static)
+    return SIGMA0 * 4j * nu / EV * chi / hvq**2
+
+
+def _landau_nonlocal(nu, q, EF, gamma, kT, B):
+    """Longitudinal conductivity of the Landau levels at finite q, for any broadcasting nu and q.
+
+    From the density response of R. Roldan et al., Phys. Rev. B 80, 085408 (2009),
+    chi = (4 / 2 pi l^2) sum (f_a - f_b) |F_ab|^2 2 D / (z^2 - D^2), with the form factors
+    F = (G[n-1, n'-1] + s s' G[n, n']) / 2 built from oscillator functions G. Damping conserves the number of
+    electrons and relaxes them towards the zero-field compressibility. The result joins the local conductivity in the
+    field at q -> 0 and the zero-field nonlocal one at B -> 0.
+    """
+    nu, q = np.broadcast_arrays(nu, q)
+    shape, nu = nu.shape, nu.ravel()
+    hvq = _regular(q.ravel(), (nu.min() + 1j * gamma) / EV)
+    (nus, i), (qs, j) = np.unique(nu, return_inverse=True), np.unique(hvq, return_inverse=True)
+    if len(nus) * len(qs) <= 4 * nu.size + 10_000:  # a map: every nu meets every q
+        chi = _landau_response(nus, qs, EF, gamma, kT, B, table=True)[i.ravel(), j.ravel()]
+    else:
+        chi = np.concatenate([_landau_response(nu[k : k + 4000], hvq[k : k + 4000], EF, gamma, kT, B, table=False)
+                              for k in range(0, nu.size, 4000)])
+    static = sum(p * _static_response(hvq, mu) for mu, p in _thermal_levels(EF, kT))
+    return _mermin(nu, hvq, gamma, chi, static).reshape(shape)[()]
+
+
+@lru_cache(maxsize=16)
+def _landau_transitions(EF, kT, E1, N, reach):
+    """Transitions s sqrt(n) -> t sqrt(n + k) with different occupations: arrays n, k, s t, energy and occupation
+    difference. The mean index goes up to N, and transitions right at that cut count half."""
+    n, k = np.meshgrid(np.arange(N + 1), np.arange(reach + 1), indexing="ij")
+    inside = np.where(2 * n + k < 2 * N, 1.0, 0.5) * (2 * n + k <= 2 * N)
+    out = []
+    for s in (1, -1):
+        for t in (1, -1):
+            start, end = s * E1 * np.sqrt(n), t * E1 * np.sqrt(n + k)
+            share = inside * (_fermi(start, EF, kT) - _fermi(end, EF, kT))
+            use = (np.abs(share) > 1e-12) & ((k > 0) | (s < t))  # within one n, count the pair - -> + once
+            out.append((n[use], k[use], np.full(use.sum(), s * t), (end - start)[use], share[use]))
+    return tuple(np.concatenate(column) for column in zip(*out))
+
+
+def _landau_response(nu, hvq, EF, gamma, kT, B, table):
+    """Density response times (hbar v)^2 (eV): for all pairs of nu and hbar v q if table, else point by point."""
+    z = (nu + 1j * gamma) / EV
+    E1 = np.sqrt(2 * HBAR_VF**2 * abs(B) / 658.2120)
+    x = (hvq / E1) ** 2  # (q l)^2 / 2
+    # Cuts move in coarse steps, so that neighboring points share them and differences between points stay smooth.
+    coarse = lambda energy: 1.3 ** np.ceil(np.log(energy) / np.log(1.3))
+    widest = coarse(np.abs(hvq).max())
+    top = 1.3 * coarse(abs(EF) + 14 * kT + z.real.max() + 2 * widest)
+    N = int((top / E1) ** 2) + 30
+    reach = int(2.5 * widest / E1 * np.sqrt(N) + 14)  # largest useful change of n
+    n, k, sign, gap, share = _landau_transitions(EF, kT, E1, N, reach)
+
+    pieces = []
+    for c in np.array_split(np.arange(len(hvq)), len(hvq) * N * reach // 6_000_000 + 1):
+        # G[n + 1, k] = <n| exp(i q x) |n + k> up to a phase, by upward recursion in n; G[0] = 0 stands for n = -1
+        G, orders = np.zeros((N + 2, reach + 1, len(c)), complex), np.arange(reach + 1)[:, None]
+        log_factorial = np.concatenate([[0], np.cumsum(np.log(np.arange(1, reach + 1)))])[:, None]
+        G[1] = np.exp((orders * np.log(x[c]) - x[c] - log_factorial) / 2)
+        for i in range(N):
+            G[i + 2] = ((2 * i + 1 + orders - x[c]) * G[i + 1] - np.sqrt(i * (i + orders)) * G[i]) / np.sqrt(
+                (i + 1) * (i + 1 + orders))
+        rows, piece = z if table else z[c], 0
+        for t in np.array_split(np.arange(len(n)), len(n) * max(len(rows), len(c)) // 3_000_000 + 1):
+            W = (share[t] * gap[t] / 2)[:, None] * (G[n[t], k[t]] + sign[t][:, None] * G[n[t] + 1, k[t]]) ** 2
+            poles = 1 / (rows[:, None] ** 2 - gap[t] ** 2)
+            piece = piece + (poles @ W if table else np.sum(poles.T * W, axis=0))
+        pieces.append(piece)
+    chi = np.concatenate(pieces, axis=-1) * E1**2 / np.pi
+
+    # The transitions beyond the cut are those of undoped graphene, expanded to order q^4. In the coordinates
+    # p + p' and p - p' of the two momenta, the cut on the mean index is a cut on p^2 + p'^2.
+    if table:
+        z, hvq = z[:, None], hvq[None]
+    a = 2 * E1 * np.sqrt(N)
+    L = np.log((a + z) / (a - z)) / (2 * z)
+    q4 = hvq**2 * (1 / (8 * a * (a**2 - z**2)) + (L - 1 / a) / (2 * z**2))
+    return chi - hvq**2 / (2 * np.pi) * (L + q4)
 
 
 def _landau_conductivity(nu, EF, gamma, kT, B):
@@ -225,12 +397,9 @@ def _landau_conductivity(nu, EF, gamma, kT, B):
     N = int(((abs(EF) + 25 * kT + 2 * z.real.max()) / E1) ** 2) + 100
     M = E1 * np.sqrt(np.arange(N + 1))
 
-    def occupation(E):
-        return np.heaviside(EF - E, 0.5) if kT == 0 else 0.5 - 0.5 * np.tanh((E - EF) / (2 * kT))
-
     xx, xy = 0, 0
     for lower, upper in ((M[:-1], M[1:]), (-M[:-1], M[1:]), (M[:-1], -M[1:]), (-M[:-1], -M[1:])):
-        F, D = occupation(lower) - occupation(upper), upper - lower
+        F, D = _fermi(lower, EF, kT) - _fermi(upper, EF, kT), upper - lower
         keep = np.flatnonzero(np.abs(F) > 1e-15)
         for part in np.array_split(keep, len(keep) // 2000 + 1):
             pole = 1 / (z[:, None] ** 2 - D[part] ** 2)

@@ -11,6 +11,11 @@ exact limit.
 | Quasi-static mode formula, Dai et al., *Science* **343**, 1125 (2014) | hBN film modes in both bands | 0.5 % (tolerance) |
 | Numerical Lindhard integral | nonlocal graphene | 0.2 % (tolerance) |
 | Numerically diagonalized Dirac Hamiltonian | graphene at 12 T, σ_xx and σ_xy | 1×10⁻⁴ relative (tolerance) |
+| Explicit matrices: diagonalized Hamiltonian and exp(iqx) | graphene at 7–12 T, q up to 0.25 nm⁻¹ | 0.4 % (tolerance) |
+| Classical Bernstein resonances, J_l(qR)² at every multiple of the cyclotron frequency | graphene at high filling and finite q | 0.3 % of the peak (tolerance) |
+| Brute-force momentum sum of the four-band Kubo formula | bilayer graphene, doped and biased | 0.002 e²/4ħ (tolerance) |
+| Closed-form absorption, Abergel and Fal'ko 2007 | undoped bilayer graphene | 0.3 % (tolerance) |
+| Newton's equation for electrons in a field | anisotropic electron gas | 1×10⁻⁶ relative (tolerance) |
 | Quantum Hall plateaus, 2e²/h × (1, 3, 5) | static σ_xy | 1×10⁻⁵ relative (tolerance) |
 
 Mode finder:

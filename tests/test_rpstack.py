@@ -290,8 +290,6 @@ def test_field_reversal():
     assert up[0] == pytest.approx(down[0], rel=1e-9) and up[3] == pytest.approx(down[3], rel=1e-9)
     assert abs(up[1] - down[1]) > 1e-3 * abs(up[1])
     assert abs(bare[1]) > 0
-    with pytest.raises(ValueError, match="local"):
-        graphene(0.2, local=False, B=5)
 
 
 def test_nonlocal_graphene_reduces_to_local():

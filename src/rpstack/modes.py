@@ -13,7 +13,6 @@ import numpy as np
 
 from .core import _principal
 
-MAX_LOSS = 0.35  # |Im q| / Re q beyond which a pole is not searched for
 MIN_STRENGTH = 1e-4  # |residue| / |q| below which a pole leaves no trace in r_p
 MOMENTS = 6  # most poles one ellipse can hold
 
@@ -47,13 +46,14 @@ class Mode:
         return np.gradient(2 * np.pi * self.nu * 1e-7, self.q.real) if len(self.nu) > 1 else np.array([np.nan])
 
 
-def find_modes(stack, nu, q, phi=0.0):
+def find_modes(stack, nu, q, phi=0.0, max_loss=0.35):
     """Polariton branches of a stack, as a list of Mode, the longest first.
 
     nu: one wavenumber or an increasing array (cm^-1). q: search range (qmin, qmax) in 1/nm.
-    phi: direction of the momentum in degrees.
+    phi: direction of the momentum in degrees. max_loss: largest |Im q| / Re q to search; a small value skips
+    strongly damped modes and is faster.
 
-    Finds the poles of r_p with |Im q| < 0.35 Re q. Below the light line of the substrate, poles are leaky modes.
+    Below the light line of the substrate, poles are leaky modes.
     Modes buried too deep to show in r_p (residue below 1e-4 |q|) are left out.
     """
     nu = np.atleast_1d(np.asarray(nu, float))
@@ -67,10 +67,10 @@ def find_modes(stack, nu, q, phi=0.0):
     row, left, right = _intervals(stack, nu, qmin, qmax)
     found_row, found_q = np.empty(0, int), np.empty(0, complex)
     for _ in range(6):
-        box, guess = _poles_inside(stack, nu[row], left, right, phi)
-        seed_row = row[box]
-        root, strength = _refine(inverse, nu[seed_row], guess)
-        keep = ((root.real >= qmin) & (root.real <= qmax) & (np.abs(root.imag) < MAX_LOSS * root.real)
+        box, guess = _poles_inside(stack, nu[row], left, right, phi, max_loss)
+        seed_row, guess = _distinct(row[box], guess, 1e-3)  # neighboring ellipses overlap
+        root, strength = _refine(inverse, nu[seed_row], guess, limits=(qmin / 2, 2 * qmax))
+        keep = ((root.real >= qmin) & (root.real <= qmax) & (np.abs(root.imag) < max_loss * root.real)
                 & (strength > MIN_STRENGTH))
         found_row = np.concatenate([found_row, seed_row[keep]])
         found_q = np.concatenate([found_q, root[keep]])
@@ -104,11 +104,11 @@ def _intervals(stack, nu, qmin, qmax):
     return np.array(row), np.array(left), np.array(right)
 
 
-def _poles_inside(stack, nu, left, right, phi, points=64):
+def _poles_inside(stack, nu, left, right, phi, max_loss, points=64):
     """Estimates of the poles of r_p in each ellipse, at most MOMENTS: (ellipse index, momentum)."""
     theta = 2 * np.pi * (np.arange(points) + 0.5) / points
     center, a = (left + right) / 2, (right - left) / 2
-    b = np.maximum(MAX_LOSS * center, a)
+    b = np.maximum(max_loss * center, a)
     u = (a[:, None] * np.cos(theta) + 1j * b[:, None] * np.sin(theta)) / b[:, None]
     du = (-a[:, None] * np.sin(theta) + 1j * b[:, None] * np.cos(theta)) / b[:, None]
     r = stack.rp(nu[:, None], center[:, None] + b[:, None] * u, phi)
@@ -118,13 +118,18 @@ def _poles_inside(stack, nu, left, right, phi, points=64):
     estimates = np.linalg.eigvals(np.linalg.pinv(H0, rcond=1e-9) @ H1)
     # Directions outside the rank of H0 come out as zeros. Estimates well outside belong to other ellipses.
     x, y = estimates.real * (b / a)[:, None], estimates.imag
-    box, column = np.nonzero((np.abs(estimates) > 1e-12) & (np.hypot(x, y) < 1.3))
+    # Residues that reproduce the moments tell poles from numerical noise.
+    powers = estimates[:, None] ** np.arange(2 * MOMENTS)[:, None]
+    residues = (np.linalg.pinv(powers, rcond=1e-9) @ moments[:, :, None])[:, :, 0]
+    visible = np.abs(residues) * b[:, None] > 0.1 * MIN_STRENGTH * center[:, None]
+    box, column = np.nonzero(visible & (np.abs(estimates) > 1e-12) & (np.hypot(x, y) < 1.3))
     return box, center[box] + b[box] * estimates[box, column]
 
 
-def _refine(f, nu, q, steps=20):
-    """Newton iteration to a zero of f(nu, q). Returns nan where it does not converge, and |1/f'| / |q|."""
-    q, strength, active = q.astype(complex), np.full(len(q), np.nan), np.arange(len(q))
+def _refine(f, nu, q, steps=20, limits=(0, np.inf)):
+    """Newton iteration to a zero of f(nu, q). Returns nan where it does not converge or Re q leaves the limits,
+    and |1/f'| / |q|."""
+    q, strength, active = q.astype(complex), np.full(len(q), np.nan), np.flatnonzero(np.isfinite(q))
     done = np.zeros(len(q), bool)
     with np.errstate(all="ignore"):
         for _ in range(steps):
@@ -138,17 +143,18 @@ def _refine(f, nu, q, steps=20):
             size = np.abs(step / x)
             x = x - step * np.minimum(1, 0.1 / np.maximum(size, 1e-300))
             q[active], strength[active], done[active] = x, 1 / np.abs(slope * x), size < 1e-10
-            active = active[np.isfinite(x) & (x.real > 0) & (size >= 1e-10)]
+            inside = (x.real > limits[0]) & (x.real < limits[1]) & (np.abs(x.imag) < x.real)
+            active = active[np.isfinite(x) & inside & (size >= 1e-10)]
     return np.where(done, q, np.nan), strength
 
 
-def _distinct(row, q):
+def _distinct(row, q, tolerance=1e-6):
     """Drop repeated roots at the same frequency."""
     order = np.lexsort((q.imag, q.real, row))
     row, q = row[order], q[order]
     keep = []
     for i in range(len(q)):
-        same = [j for j in keep[-8:] if row[j] == row[i] and abs(q[j] - q[i]) < 1e-6 * abs(q[i])]
+        same = [j for j in keep[-8:] if row[j] == row[i] and abs(q[j] - q[i]) < tolerance * abs(q[i])]
         if not same:
             keep.append(i)
     return row[keep], q[keep]

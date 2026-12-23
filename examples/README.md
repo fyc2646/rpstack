@@ -31,6 +31,20 @@ wrong. The nonlocal model keeps it above. Code: [`acoustic_plasmon.py`](acoustic
 
 ![Acoustic plasmon of graphene near a metal, local and nonlocal](acoustic_plasmon.png)
 
+## Bernstein modes
+
+In a magnetic field, the local model gives a plain magnetoplasmon. With the momentum dependence of the Landau-level
+transitions, Bernstein modes branch off it and run backwards. Code: [`bernstein_modes.py`](bernstein_modes.py)
+
+![Graphene at 5 T with a local and a nonlocal conductivity](bernstein_modes.png)
+
+## Bilayer graphene
+
+Left: a bias between the layers opens a gap in the absorption. Right: the plasmon of a single layer and of a bilayer at the
+same Fermi energy. Code: [`bilayer_graphene.py`](bilayer_graphene.py)
+
+![Conductivity of biased bilayer graphene, and plasmons of a single layer and a bilayer](bilayer_graphene.png)
+
 ## Mode finder
 
 `find_modes` follows every branch of the map as a line. The dip in propagation length near 1120 cm⁻¹ is where the branch

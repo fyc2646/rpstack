@@ -51,6 +51,13 @@ other one and then overflows. The recursion above only contains the decaying one
   than the local model.
 - **Magnetic field.** Kubo sum over transitions between Landau levels (Gusynin et al., *J. Phys.: Condens. Matter* **19**,
   026222 (2007)).
+- **Magnetic field, nonlocal.** Density response of the Landau levels at finite q (Roldán et al., *PRB* **80**, 085408
+  (2009)). Transitions beyond a cut are added in closed form. Damping conserves the number of electrons, which relax towards
+  the zero-field compressibility, so the result joins both the local model in the field and the nonlocal one without a
+  field. The Hall and transverse parts keep their q = 0 values; they matter little for $r_p$, but $r_{ps}$ and $r_{sp}$ are
+  approximate at large q.
+- **Bilayer.** Kubo conductivity of the four-band model of Bernal stacking, with one hopping between the layers and a
+  potential difference between them. Left out: trigonal warping, electron–hole asymmetry, and the 0.2 eV phonon.
 
 The Fermi velocity is 10⁶ m/s.
 
@@ -63,7 +70,7 @@ ellipses along the real q axis. The moments of these integrals give every pole i
 - The field falls as $e^{-|\mathrm{Im} q| x}$, so `propagation_length` is $1/|\mathrm{Im} q|$. Papers that use intensity quote
   half of it.
 - Backward waves, such as the lower band of hBN, have $\mathrm{Im} q < 0$ and a negative group velocity.
-- The search covers $|\mathrm{Im} q| < 0.35 \mathrm{Re} q$. Modes buried too deep to show in $r_p$ are left out.
+- The search covers $|\mathrm{Im} q| < 0.35 \mathrm{Re} q$, or less with `max_loss`. Modes buried too deep to show in $r_p$ are left out.
 - At complex q, the outgoing waves in the half spaces are continued from the real axis.
 
 ## Launched waves
@@ -87,6 +94,6 @@ difference from the full result falls as $(k_0/q)^2$.
 - Layers are flat, laterally uniform and local. One principal axis of each layer must be normal to the surface, so tilted
   optic axes are not covered.
 - Local graphene is wrong once q approaches ω/v_F, about 0.19 nm⁻¹ at 1000 cm⁻¹. Use `local=False` there.
-- In a magnetic field, graphene is local, so there are no Bernstein modes, and all Landau levels have the same width. `EF` is the
-  chemical potential, which would shift with field at fixed carrier density. The number of levels grows as 1/B; below about
-  0.01 T use `B=0`.
+- In a magnetic field, all Landau levels have the same width, and `EF` is the chemical potential, which would shift with field
+  at fixed carrier density. The number of levels grows as 1/B; below about 0.01 T (0.3 T with `local=False`) use `B=0`.
+- Bilayer graphene has no q dependence and no magnetic field.

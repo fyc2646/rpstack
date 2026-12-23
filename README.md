@@ -35,8 +35,8 @@ in-plane momentum. Peaks of Im r<sub>p</sub> are the polaritons of the stack: pl
 polaritons in hBN and α-MoO₃, and their hybrids.
 
 - **Anisotropic films.** Isotropic, uniaxial and biaxial layers, each with its own twist angle, with p–s coupling.
-- **2D materials.** Local, nonlocal and Landau-level graphene, excitons, anisotropic electron gases, or your own
-  conductivity.
+- **2D materials.** Graphene (local, nonlocal, and with Landau levels), bilayer graphene, anisotropic electron gases,
+  excitons, or your own conductivity.
 - **Mode finder.** Wavelength, propagation length, quality factor and group velocity of every polariton branch.
 - **Real-space waves.** The field a tip-like dipole launches, from circular plasmons to canalized beams.
 - **Exact and stable.** Full retardation, and no overflow at large momentum or in thick films.
@@ -111,6 +111,8 @@ Short scripts, with their figures, are in the [gallery](examples/README.md):
 - **Twisted α-MoO₃:** open contours flatten, then close, as one film is rotated.
 - **Magnetic field:** Landau-level transitions couple to the phonon polaritons of hBN.
 - **Acoustic plasmon:** why graphene near a metal needs the nonlocal model.
+- **Bernstein modes:** what momentum adds to graphene in a magnetic field.
+- **Bilayer graphene:** a bias opens a gap, and the plasmon changes.
 - **Mode finder:** the branches of graphene on hBN, with their wavelength and propagation length.
 - **Launched waves:** circular, hyperbolic and canalized wavefronts.
 - **Near-field spectra:** graphene on SiO₂ seen by a realistic tip, with

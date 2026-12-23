@@ -30,8 +30,10 @@ source paper, for example, are met within 3 cm⁻¹.
 | `graphene(EF, gamma, T)` | local conductivity, intraband and interband |
 | `graphene(..., local=False)` | keeps the q dependence: random-phase approximation with number-conserving damping |
 | `graphene(..., B=7)` | Landau levels in a magnetic field (T), with the Hall conductivity |
-| `drude_sheet(n, m, gamma)` | 2D electron gas; `m=(mx, my)` for an anisotropic one |
-| `black_phosphorus(n, gamma)` | doped monolayer, x along the armchair direction; masses from Low et al., *PRL* **113**, 106802 (2014) |
+| `graphene(..., B=7, local=False)` | the same at finite q, which adds Bernstein modes |
+| `bilayer_graphene(EF, bias, gamma, T)` | Bernal bilayer as one sheet, local; `bias` between the layers (eV) opens a gap. Hopping 0.381 eV from Kuzmenko et al., *PRB* **80**, 165406 (2009) |
+| `drude_sheet(n, m, gamma, B)` | 2D electron gas; `m=(mx, my)` for an anisotropic one, `B` for cyclotron motion |
+| `black_phosphorus(n, gamma, B)` | doped monolayer, x along the armchair direction; masses from Low et al., *PRL* **113**, 106802 (2014) |
 | `exciton(E0, radiative, nonradiative, dephasing, background, t)` | exciton of a monolayer semiconductor; Eq. 1 of Epstein et al., *2D Mater.* **7**, 035031 (2020) |
 | `monolayer(eps, t)` | any 2D material with a known permittivity and thickness |
 
